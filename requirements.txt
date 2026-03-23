@@ -1,0 +1,40 @@
+# ============================================================
+# JARVIS — Python Dependencies
+# ============================================================
+# Install: pip install -r requirements.txt
+
+# ── Core Framework ────────────────────────────────────────────
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+
+# ── LLM ──────────────────────────────────────────────────────
+openai>=1.30.0
+
+# ── Database (async SQLite) ───────────────────────────────────
+aiosqlite>=0.20.0
+
+# ── HTTP client (for async tests) ─────────────────────────────
+httpx>=0.27.0
+
+# ── Terminal UI ───────────────────────────────────────────────
+rich>=13.7.0
+
+# ── Testing ───────────────────────────────────────────────────
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
+
+# ── Optional: Voice ──────────────────────────────────────────
+# Uncomment to enable voice features:
+# pyttsx3>=2.90               # TTS (offline)
+# openai-whisper>=20231117    # STT (requires ffmpeg)
+# sounddevice>=0.4.6          # Microphone input
+# scipy>=1.13.0               # Audio processing
+
+# ── Optional: Vector Memory ───────────────────────────────────
+# Uncomment for semantic search:
+# chromadb>=0.5.0
+
+# ── Optional: Enhanced STT ────────────────────────────────────
+# faster-whisper>=1.0.0       # Faster Whisper STT
