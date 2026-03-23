@@ -1,0 +1,15 @@
+{
+  "name": "jarvis-root",
+  "version": "1.0.0",
+  "description": "Unified JARVIS Assistant",
+  "main": "index.js",
+  "scripts": {
+    "dev:backend": ".venv\\Scripts\\python.exe main.py --reload",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "install:all": "npm install && npm install --prefix frontend && .venv\\Scripts\\pip.exe install -r requirements.txt"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
