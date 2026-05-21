@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jarvis-api",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["main.py", "--mode", "api"],
+      "port": 8000
+    },
+    {
+      "name": "jarvis-api-reload",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["main.py", "--mode", "api", "--reload"],
+      "port": 8000
+    }
+  ]
+}

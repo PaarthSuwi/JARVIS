@@ -38,6 +38,7 @@ def parse_args() -> argparse.Namespace:
 
 def run_api(host: str | None = None, port: int | None = None, reload: bool = False) -> None:
     """Launch the FastAPI server with Uvicorn."""
+    import sys
     import uvicorn
     from app.core.config import get_settings
 
@@ -45,7 +46,9 @@ def run_api(host: str | None = None, port: int | None = None, reload: bool = Fal
     _host = host or settings.host
     _port = port or settings.port
 
-    print(f"\n🤖 JARVIS API starting on http://{_host}:{_port}")
+    # Windows consoles default to cp1252 and crash on emoji; fall back to ASCII there.
+    robot = "\U0001f916" if (sys.stdout.encoding or "").lower().startswith("utf") else "[JARVIS]"
+    print(f"\n{robot} JARVIS API starting on http://{_host}:{_port}")
     print(f"   Docs: http://{_host}:{_port}/docs")
     print(f"   Model: {settings.model_provider}/{settings.model_name}\n")
 
