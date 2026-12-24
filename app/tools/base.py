@@ -8,9 +8,28 @@ Tools are self-describing — they carry their own schema.
 from __future__ import annotations
 
 import abc
+from pathlib import Path
 from typing import Any, Dict
 
+from app.core.config import get_settings
+from app.core.exceptions import ToolSecurityError
 from app.models.tools import ToolSchema
+
+
+def resolve_workspace_path(relative: str = "") -> Path:
+    """Resolve a relative path inside the configured workspace root.
+
+    Raises ToolSecurityError on null bytes or any traversal outside workspace.
+    """
+    if "\x00" in relative:
+        raise ToolSecurityError("Invalid null byte in path.")
+    workspace = get_settings().workspace_root_resolved
+    target = (workspace / relative).resolve()
+    if not target.is_relative_to(workspace):
+        raise ToolSecurityError(
+            f"Path '{relative}' is outside the allowed workspace."
+        )
+    return target
 
 
 class BaseTool(abc.ABC):

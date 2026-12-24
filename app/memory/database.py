@@ -18,14 +18,8 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_DB_PATH: Optional[str] = None
-
-
 def get_db_path() -> str:
-    global _DB_PATH
-    if _DB_PATH is None:
-        _DB_PATH = str(get_settings().db_path_resolved)
-    return _DB_PATH
+    return str(get_settings().db_path_resolved)
 
 
 # ── Schema ────────────────────────────────────────────────────

@@ -34,10 +34,10 @@ class Settings(BaseSettings):
     port: int = Field(default=8000)
 
     # ── LLM ──────────────────────────────────────────────────
-    model_provider: str = Field(default="openai")
+    model_provider: str = Field(default="offline")
     api_key: str = Field(default="")
     base_url: str = Field(default="https://api.openai.com/v1")
-    model_name: str = Field(default="gpt-4o-mini")
+    model_name: str = Field(default="jarvis-offline")
     max_tokens: int = Field(default=2048)
     temperature: float = Field(default=0.7)
     enable_streaming: bool = Field(default=True)
@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     workspace_root: str = Field(default="data/workspace")
     enable_shell_tool: bool = Field(default=False)
     allowed_shell_commands: str = Field(default="ls,cat,pwd,echo,date")
+    enable_python_tool: bool = Field(default=True)
 
     # ── Logging ──────────────────────────────────────────────
     log_level: str = Field(default="INFO")

@@ -1,18 +1,20 @@
 """
 Memory API Routes
 ------------------
-GET  /memory/conversations         — list conversations
-GET  /memory/conversations/{id}    — get conversation with messages
-DELETE /memory/conversations/{id}  — delete conversation
-GET  /memory/preferences           — get all preferences
-POST /memory/preferences           — set preference
+GET    /memory/conversations         — list conversations
+POST   /memory/conversations         — create a new conversation
+GET    /memory/conversations/{id}    — get conversation with messages
+DELETE /memory/conversations/{id}    — delete conversation
+GET    /memory/preferences           — get all preferences
+POST   /memory/preferences           — set preference
+POST   /memory/search                — semantic search (if vector enabled)
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
 from app.core.logging import get_logger
@@ -22,9 +24,18 @@ router = APIRouter(prefix="/memory", tags=["memory"])
 logger = get_logger(__name__)
 
 
+class CreateConversationRequest(BaseModel):
+    title: Optional[str] = None
+
+
 class PreferenceRequest(BaseModel):
     key: str
     value: Any
+
+
+class SearchRequest(BaseModel):
+    query: str
+    top_k: int = 5
 
 
 @router.get("/conversations", summary="List all conversations")
@@ -36,18 +47,33 @@ async def list_conversations(
     return await memory.list_conversations(limit=limit, offset=offset)
 
 
+@router.post(
+    "/conversations",
+    summary="Create a new conversation",
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_conversation(
+    req: Optional[CreateConversationRequest] = Body(default=None),
+    memory: MemoryService = Depends(get_memory_service),
+) -> Dict[str, Any]:
+    title = req.title if req else None
+    cid = await memory.start_conversation(title=title)
+    return {"id": cid, "title": title}
+
+
 @router.get("/conversations/{conversation_id}", summary="Get conversation with messages")
 async def get_conversation(
     conversation_id: str,
     memory: MemoryService = Depends(get_memory_service),
 ) -> Dict[str, Any]:
-    messages = await memory.get_messages(conversation_id)
-    if messages is None:
+    conv = await memory.get_conversation(conversation_id)
+    if conv is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Conversation '{conversation_id}' not found.",
         )
-    return {"conversation_id": conversation_id, "messages": messages}
+    messages = await memory.get_messages(conversation_id)
+    return {"conversation_id": conversation_id, "title": conv.get("title"), "messages": messages}
 
 
 @router.delete(
@@ -66,10 +92,7 @@ async def delete_conversation(
 async def get_preferences(
     memory: MemoryService = Depends(get_memory_service),
 ) -> Dict[str, Any]:
-    from app.memory.long_term import LongTermMemory
-
-    ltm = LongTermMemory()
-    return await ltm.get_all_preferences()
+    return await memory.get_all_preferences()
 
 
 @router.post("/preferences", summary="Set a user preference")
@@ -83,9 +106,17 @@ async def set_preference(
 
 @router.post("/search", summary="Semantic search (requires vector memory)")
 async def semantic_search(
-    query: str,
-    top_k: int = 5,
+    query: Optional[str] = Query(default=None),
+    top_k: int = Query(default=5),
+    req: Optional[SearchRequest] = Body(default=None),
     memory: MemoryService = Depends(get_memory_service),
 ) -> Dict[str, Any]:
-    results = await memory.semantic_search(query, top_k=top_k)
-    return {"query": query, "results": results}
+    search_query = req.query if req else (query or "")
+    search_k = req.top_k if req else top_k
+    if not search_query:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Query string is required.",
+        )
+    results = await memory.semantic_search(search_query, top_k=search_k)
+    return {"query": search_query, "results": results}

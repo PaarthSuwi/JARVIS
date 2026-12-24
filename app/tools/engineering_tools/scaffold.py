@@ -65,16 +65,13 @@ class GenerateScriptTool(BaseTool):
             "saved": False,
         }
         if output_path:
-            from app.core.config import get_settings
-            from pathlib import Path
+            from app.tools.base import resolve_workspace_path
 
-            workspace = get_settings().workspace_root_resolved
-            target = (workspace / output_path).resolve()
-            if str(target).startswith(str(workspace)):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(script, encoding="utf-8")
-                result["saved"] = True
-                result["output_path"] = output_path
+            target = resolve_workspace_path(output_path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(script, encoding="utf-8")
+            result["saved"] = True
+            result["output_path"] = output_path
 
         return result
 

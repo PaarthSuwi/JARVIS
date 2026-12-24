@@ -15,6 +15,7 @@ router = APIRouter(tags=["health"])
 class HealthResponse(BaseModel):
     status: str
     version: str
+    provider: str
     model: str
     timestamp: str
 
@@ -23,10 +24,14 @@ class HealthResponse(BaseModel):
 async def health_check() -> HealthResponse:
     """Returns system health status."""
     settings = get_settings()
+    from app.llm.providers import get_llm_provider
+
+    llm = get_llm_provider()
     return HealthResponse(
         status="ok",
         version=settings.app_version,
-        model=settings.model_name,
+        provider=settings.model_provider,
+        model=llm.model_name,
         timestamp=datetime.utcnow().isoformat(),
     )
 

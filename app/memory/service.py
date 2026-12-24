@@ -74,6 +74,11 @@ class MemoryService:
     ) -> List[Dict[str, Any]]:
         return await self._ltm.list_conversations(limit, offset)
 
+    async def get_conversation(
+        self, conversation_id: str
+    ) -> Optional[Dict[str, Any]]:
+        return await self._ltm.get_conversation(conversation_id)
+
     async def delete_conversation(self, conversation_id: str) -> None:
         await self._ltm.delete_conversation(conversation_id)
         self._stm.remove_conversation(conversation_id)
@@ -160,6 +165,9 @@ class MemoryService:
 
     async def get_preference(self, key: str, default: Any = None) -> Any:
         return await self._ltm.get_preference(key, default)
+
+    async def get_all_preferences(self) -> Dict[str, Any]:
+        return await self._ltm.get_all_preferences()
 
     # ── Semantic search ───────────────────────────────────────
 

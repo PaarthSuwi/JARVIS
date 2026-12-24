@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict
+from datetime import datetime, timezone as dt_timezone
+from typing import Any, Dict, Optional
 
 from app.tools.base import BaseTool
 
@@ -25,12 +25,13 @@ class GetTimeTool(BaseTool):
         "required": [],
     }
 
-    async def execute(self, timezone_name: str = "UTC", **kwargs: Any) -> Dict[str, Any]:
+    async def execute(self, timezone: Optional[str] = None, **kwargs: Any) -> Dict[str, Any]:
+        tz_name = timezone or kwargs.get("timezone_name") or "UTC"
         try:
             import zoneinfo
-            tz = zoneinfo.ZoneInfo(timezone_name)
+            tz = zoneinfo.ZoneInfo(tz_name)
         except Exception:
-            tz = timezone.utc
+            tz = dt_timezone.utc
 
         now = datetime.now(tz)
         return {

@@ -172,10 +172,13 @@ class AgentEngine:
         """Stream chat response token by token (no tool use in streaming mode)."""
         await self._memory.add_user_message(conversation_id, user_message)
 
+        count = await self._memory.get_message_count(conversation_id)
+        if count <= 1:
+            await self._memory.auto_title_conversation(conversation_id, user_message)
+
         system_msg = {"role": "system", "content": self._build_system_prompt()}
         history = self._memory.get_context(conversation_id)
-        messages = [system_msg] + history[:-1]  # exclude last (just added)
-        messages.append({"role": "user", "content": user_message})
+        messages = [system_msg] + history
 
         full_response = ""
         async for token in self._llm.stream_chat(messages=messages):

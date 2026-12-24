@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shlex
 from typing import Any, Dict
 
@@ -12,6 +13,7 @@ from app.tools.base import BaseTool
 
 TIMEOUT_SECONDS = 10
 MAX_OUTPUT_CHARS = 5_000
+_DISALLOWED_SHELL_PATTERN = re.compile(r"(&&|\|\||[;|`><\r\n]|\$\()")
 
 
 class RunShellTool(BaseTool):
@@ -36,8 +38,17 @@ class RunShellTool(BaseTool):
         if not settings.enable_shell_tool:
             raise ToolSecurityError("Shell tool is disabled.")
 
+        if _DISALLOWED_SHELL_PATTERN.search(command):
+            raise ToolSecurityError(
+                "Shell control operators and redirections are not permitted."
+            )
+
         # Validate against allowlist
-        parts = shlex.split(command)
+        try:
+            parts = shlex.split(command)
+        except ValueError as exc:
+            raise ToolSecurityError(f"Invalid command syntax: {exc}") from exc
+
         if not parts:
             return {"error": "Empty command.", "stdout": "", "stderr": ""}
 
@@ -48,11 +59,22 @@ class RunShellTool(BaseTool):
                 f"Command '{base_cmd}' is not in the allowed list: {allowed}"
             )
 
-        proc = await asyncio.create_subprocess_shell(
-            command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        workspace = settings.workspace_root_resolved
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *parts,
+                cwd=str(workspace),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except FileNotFoundError:
+            return {
+                "success": False,
+                "error": f"Executable '{base_cmd}' not found on system.",
+                "stdout": "",
+                "stderr": "",
+                "return_code": -1,
+            }
         try:
             stdout, stderr = await asyncio.wait_for(
                 proc.communicate(), timeout=TIMEOUT_SECONDS

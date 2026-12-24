@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any, Dict, List
 
 from app.core.config import get_settings
-from app.core.exceptions import ToolSecurityError
-from app.tools.base import BaseTool
+from app.tools.base import BaseTool, resolve_workspace_path
 
 
 class ListFilesTool(BaseTool):
@@ -32,19 +29,10 @@ class ListFilesTool(BaseTool):
         "required": [],
     }
 
-    def _safe_path(self, relative: str = "") -> Path:
-        workspace = get_settings().workspace_root_resolved
-        target = (workspace / relative).resolve()
-        if not str(target).startswith(str(workspace)):
-            raise ToolSecurityError(
-                f"Path '{relative}' is outside the allowed workspace."
-            )
-        return target
-
     async def execute(
         self, path: str = "", recursive: bool = False, **kwargs: Any
     ) -> Dict[str, Any]:
-        target = self._safe_path(path)
+        target = resolve_workspace_path(path)
         if not target.exists():
             return {"error": f"Path '{path}' does not exist.", "files": []}
 

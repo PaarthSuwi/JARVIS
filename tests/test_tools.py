@@ -129,3 +129,87 @@ async def test_file_security_escape(temp_workspace):
     tool = ReadFileTool()
     with pytest.raises(ToolSecurityError):
         await tool.execute(path="../../etc/passwd")
+
+
+@pytest.mark.asyncio
+async def test_get_time_with_timezone():
+    from app.tools.system_tools.get_time import GetTimeTool
+
+    tool = GetTimeTool()
+    result = await tool.execute(timezone="America/New_York")
+    assert "datetime" in result
+    assert result["timezone"] in ("America/New_York", "UTC")
+
+
+@pytest.mark.asyncio
+async def test_file_security_prefix_sibling_escape(temp_workspace):
+    from app.core.exceptions import ToolSecurityError
+    from app.tools.system_tools.read_file import ReadFileTool
+    from app.tools.system_tools.write_file import WriteFileTool
+
+    sibling_name = f"{temp_workspace.name}_evil"
+    with pytest.raises(ToolSecurityError):
+        await ReadFileTool().execute(path=f"../{sibling_name}/secret.txt")
+    with pytest.raises(ToolSecurityError):
+        await WriteFileTool().execute(path="", content="nope")
+
+
+@pytest.mark.asyncio
+async def test_write_file_append_mode(temp_workspace):
+    from app.tools.system_tools.read_file import ReadFileTool
+    from app.tools.system_tools.write_file import WriteFileTool
+
+    writer = WriteFileTool()
+    reader = ReadFileTool()
+    await writer.execute(path="append_test.txt", content="hello ")
+    await writer.execute(path="append_test.txt", content="world", append=True)
+    res = await reader.execute(path="append_test.txt")
+    assert res["content"] == "hello world"
+
+
+@pytest.mark.asyncio
+async def test_run_python_workspace_cwd_and_no_api_key_leak(monkeypatch, temp_workspace):
+    from app.core.config import get_settings
+    from app.core.exceptions import ToolSecurityError
+    from app.tools.system_tools.run_python import RunPythonTool
+
+    monkeypatch.setenv("API_KEY", "super-secret-value")
+    get_settings.cache_clear()
+
+    tool = RunPythonTool()
+    res = await tool.execute(code="import os; print(os.getcwd()); print(os.environ.get('API_KEY', 'MISSING'))")
+    assert res["success"] is True
+    assert str(temp_workspace.resolve()) in res["stdout"]
+    assert "MISSING" in res["stdout"]
+    assert "super-secret-value" not in res["stdout"]
+
+    monkeypatch.setenv("ENABLE_PYTHON_TOOL", "false")
+    get_settings.cache_clear()
+    with pytest.raises(ToolSecurityError):
+        await tool.execute(code="print(1)")
+
+    monkeypatch.setenv("ENABLE_PYTHON_TOOL", "true")
+    get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_run_shell_security_guards(monkeypatch, temp_workspace):
+    from app.core.config import get_settings
+    from app.core.exceptions import ToolSecurityError
+    from app.tools.system_tools.run_shell import RunShellTool
+
+    tool = RunShellTool()
+    monkeypatch.setenv("ENABLE_SHELL_TOOL", "false")
+    get_settings.cache_clear()
+    with pytest.raises(ToolSecurityError):
+        await tool.execute(command="echo hello")
+
+    monkeypatch.setenv("ENABLE_SHELL_TOOL", "true")
+    get_settings.cache_clear()
+    with pytest.raises(ToolSecurityError):
+        await tool.execute(command="echo hello && whoami")
+    with pytest.raises(ToolSecurityError):
+        await tool.execute(command="rm -rf .")
+
+    monkeypatch.setenv("ENABLE_SHELL_TOOL", "false")
+    get_settings.cache_clear()

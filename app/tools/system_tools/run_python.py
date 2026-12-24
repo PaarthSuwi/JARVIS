@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import tempfile
 import textwrap
 from pathlib import Path
 from typing import Any, Dict
 
+from app.core.config import get_settings
+from app.core.exceptions import ToolSecurityError
 from app.tools.base import BaseTool
 
 TIMEOUT_SECONDS = 15
 MAX_OUTPUT_CHARS = 5_000
+_STRIPPED_ENV_KEYS = {"API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"}
 
 
 class RunPythonTool(BaseTool):
@@ -40,7 +44,13 @@ class RunPythonTool(BaseTool):
     async def execute(
         self, code: str, timeout: int = TIMEOUT_SECONDS, **kwargs: Any
     ) -> Dict[str, Any]:
-        timeout = min(int(timeout), TIMEOUT_SECONDS)  # cap at max
+        settings = get_settings()
+        if not settings.enable_python_tool:
+            raise ToolSecurityError("Python execution tool is disabled.")
+
+        timeout = max(1, min(int(timeout), TIMEOUT_SECONDS))  # clamp to [1, max]
+        workspace = settings.workspace_root_resolved
+        safe_env = {k: v for k, v in os.environ.items() if k.upper() not in _STRIPPED_ENV_KEYS}
 
         # Write code to a temp file
         with tempfile.NamedTemporaryFile(
@@ -53,6 +63,8 @@ class RunPythonTool(BaseTool):
             proc = await asyncio.create_subprocess_exec(
                 sys.executable,
                 tmp_path,
+                cwd=str(workspace),
+                env=safe_env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )

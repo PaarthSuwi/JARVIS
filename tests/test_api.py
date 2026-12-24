@@ -127,3 +127,54 @@ async def test_chat_endpoint_mocked(async_client: AsyncClient):
         assert "response" in data
         assert "conversation_id" in data
         assert data["response"] == "The time is 12:00 UTC."
+
+
+def test_conversation_lifecycle_and_404(client):
+    """Create, fetch, delete conversation and verify 404 for unknown ID."""
+    create_resp = client.post("/memory/conversations", json={"title": "API Test Conv"})
+    assert create_resp.status_code == 201
+    cid = create_resp.json()["id"]
+
+    get_resp = client.get(f"/memory/conversations/{cid}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["conversation_id"] == cid
+    assert get_resp.json()["title"] == "API Test Conv"
+
+    del_resp = client.delete(f"/memory/conversations/{cid}")
+    assert del_resp.status_code == 204
+
+    missing_resp = client.get(f"/memory/conversations/{cid}")
+    assert missing_resp.status_code == 404
+
+
+def test_chat_and_stream_offline_mode(monkeypatch, client):
+    """End-to-end /chat and /chat/stream using OfflineFallbackProvider."""
+    from app.core.config import get_settings
+    from app.llm.providers import get_llm_provider
+    from app.services.chat_service import get_chat_service
+
+    monkeypatch.setenv("MODEL_PROVIDER", "offline")
+    monkeypatch.setenv("API_KEY", "")
+    get_settings.cache_clear()
+    get_llm_provider.cache_clear()
+    get_chat_service.cache_clear()
+
+    resp = client.post(
+        "/chat",
+        json={"message": "What time is it?", "enable_tools": True},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "get_time" in data["tools_used"]
+    assert data["response"]
+
+    stream_resp = client.post(
+        "/chat/stream",
+        json={"message": "Hello JARVIS", "conversation_id": data["conversation_id"]},
+    )
+    assert stream_resp.status_code == 200
+    assert "data: [DONE]" in stream_resp.text
+
+    get_settings.cache_clear()
+    get_llm_provider.cache_clear()
+    get_chat_service.cache_clear()

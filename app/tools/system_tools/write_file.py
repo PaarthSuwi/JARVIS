@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Dict
 
-from app.core.config import get_settings
 from app.core.exceptions import ToolSecurityError
-from app.tools.base import BaseTool
+from app.tools.base import BaseTool, resolve_workspace_path
 
 
 class WriteFileTool(BaseTool):
@@ -36,23 +34,20 @@ class WriteFileTool(BaseTool):
         "required": ["path", "content"],
     }
 
-    def _safe_path(self, relative: str) -> Path:
-        workspace = get_settings().workspace_root_resolved
-        target = (workspace / relative).resolve()
-        if not str(target).startswith(str(workspace)):
-            raise ToolSecurityError(
-                f"Path '{relative}' is outside the allowed workspace."
-            )
-        return target
-
     async def execute(
         self, path: str, content: str, append: bool = False, **kwargs: Any
     ) -> Dict[str, Any]:
-        target = self._safe_path(path)
+        if not path or not path.strip():
+            raise ToolSecurityError("File path cannot be empty.")
+        target = resolve_workspace_path(path)
+        if target.exists() and target.is_dir():
+            raise ToolSecurityError(f"Path '{path}' is a directory.")
         target.parent.mkdir(parents=True, exist_ok=True)
-        mode = "a" if append else "w"
-        target.write_text(content, encoding="utf-8") if mode == "w" else \
-            target.open("a", encoding="utf-8").write(content)
+        if append:
+            with target.open("a", encoding="utf-8") as f:
+                f.write(content)
+        else:
+            target.write_text(content, encoding="utf-8")
         return {
             "path": path,
             "bytes_written": len(content.encode("utf-8")),

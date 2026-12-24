@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Dict
 
-from app.core.config import get_settings
-from app.core.exceptions import ToolSecurityError
-from app.tools.base import BaseTool
+from app.tools.base import BaseTool, resolve_workspace_path
 
 MAX_FILE_SIZE = 100_000  # 100 KB safety limit
 
@@ -33,19 +30,10 @@ class ReadFileTool(BaseTool):
         "required": ["path"],
     }
 
-    def _safe_path(self, relative: str) -> Path:
-        workspace = get_settings().workspace_root_resolved
-        target = (workspace / relative).resolve()
-        if not str(target).startswith(str(workspace)):
-            raise ToolSecurityError(
-                f"Path '{relative}' is outside the allowed workspace."
-            )
-        return target
-
     async def execute(
         self, path: str, encoding: str = "utf-8", **kwargs: Any
     ) -> Dict[str, Any]:
-        target = self._safe_path(path)
+        target = resolve_workspace_path(path)
         if not target.exists():
             return {"error": f"File '{path}' not found.", "content": None}
         if not target.is_file():

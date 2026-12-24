@@ -9,77 +9,100 @@
  ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚══════╝
 ```
 
-A production-quality, modular AI assistant with conversational intelligence, tool execution, persistent memory, and an optional voice interface.
+A modular AI assistant featuring a FastAPI backend, ReAct tool-calling agent loop, SQLite + optional vector memory, terminal CLI, and a React + Three.js web UI. Works **out-of-the-box in local offline mode** at zero cost, or with Bring-Your-Own-Key (BYOK) OpenAI, Google Gemini, or local Ollama models.
 
 ---
 
-## Quick Start
+## Quick Start (Zero-Cost Offline Mode)
+
+JARVIS defaults to `MODEL_PROVIDER=offline` when no API key is configured, so chat, tool execution (`get_time`, `list_files`, `read_file`, `write_file`, `run_python`), streaming, and memory persistence all work locally without external API calls.
+
+### Backend
 
 ```bash
-# 1. Clone / navigate to JARVIS directory
-cd JARVIS
+# 1. Create and activate a Python 3.11+ virtual environment
+python -m venv .venv
+# Windows (PowerShell): .\.venv\Scripts\Activate.ps1
+# Linux / macOS:        source .venv/bin/activate
 
-# 2. Run setup
-chmod +x scripts/setup.sh && ./scripts/setup.sh
+# 2. Install backend dependencies
+pip install -r requirements.txt
 
-# 3. Add your API key
-nano .env   # set API_KEY=sk-your-key-here
+# 3. (Optional) Copy environment template to customize provider/keys
+cp .env.example .env
 
-# 4. Start the API server
-source .venv/bin/activate
+# 4. Start the FastAPI server
 python main.py
-
-# 5. Open the docs
-open http://localhost:8000/docs
 ```
 
-**Or use the terminal interface:**
+Open `http://localhost:8000/docs` for interactive Swagger API docs, or start the terminal UI:
+
 ```bash
 python main.py --mode terminal
 ```
 
----
+### Frontend (Web UI)
 
-## Setup (Manual)
+Requires Node.js 20+ / 22+.
 
 ```bash
-# 1. Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate       # Linux/macOS
-# .venv\Scripts\activate.bat    # Windows
-
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Configure environment
-cp .env.example .env
-# Edit .env — set at minimum:
-#   API_KEY=sk-...
-#   MODEL_NAME=gpt-4o-mini
-
-# 4. Create data directories
-mkdir -p data logs data/workspace
-
-# 5. Run
-python main.py
+cd frontend
+npm install
+npm run dev
 ```
+
+To build and lint the frontend:
+
+```bash
+cd frontend
+npm run lint
+npm run build
+```
+
+Set `VITE_API_BASE_URL` (defaults to `http://localhost:8000` in dev mode and `/api` in production builds behind `frontend/nginx.conf`) if your backend runs on a different host/port.
 
 ---
 
-## Required Environment Variables
+## Environment Variables
+
+See [`.env.example`](.env.example) for the full configuration template.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `API_KEY` | **Yes** | — | Your OpenAI (or compatible) API key |
-| `MODEL_PROVIDER` | No | `openai` | Provider: `openai`, `ollama`, `custom` |
-| `BASE_URL` | No | OpenAI | Override for local models (Ollama etc.) |
-| `MODEL_NAME` | No | `gpt-4o-mini` | Model identifier |
+| `MODEL_PROVIDER` | No | `offline` | Provider: `offline`, `openai`, `google`, `gemini`, `ollama`, `azure`, `custom` |
+| `API_KEY` | No | `""` | BYOK API key for OpenAI / Gemini / compatible provider (blank uses offline mode) |
+| `BASE_URL` | No | `https://api.openai.com/v1` | Override for OpenAI-compatible endpoints (Ollama, Gemini, LiteLLM) |
+| `MODEL_NAME` | No | `jarvis-offline` | Model identifier (e.g. `gpt-4o-mini`, `gemini-2.0-flash`, `llama3.2`) |
 | `DB_PATH` | No | `data/jarvis.db` | SQLite database path |
-| `ENABLE_VOICE` | No | `false` | Enable voice I/O |
-| `ENABLE_SHELL_TOOL` | No | `false` | Allow shell commands (risky) |
+| `WORKSPACE_ROOT` | No | `data/workspace` | Sandboxed workspace root for file/code tools |
+| `ENABLE_PYTHON_TOOL` | No | `true` | Enable `run_python` execution inside `WORKSPACE_ROOT` |
+| `ENABLE_SHELL_TOOL` | No | `false` | Enable restricted `run_shell` tool (allowlisted commands only, disabled by default) |
+| `ALLOWED_SHELL_COMMANDS` | No | `ls,cat,pwd,echo,date` | Comma-separated allowlist for `run_shell` |
+| `ENABLE_VOICE` | No | `false` | Enable backend TTS/STT voice services |
 | `DEBUG` | No | `false` | Enable debug logging |
 
-See `.env.example` for the full list.
+### BYOK Provider Examples
+
+**Google Gemini:**
+```env
+MODEL_PROVIDER=google
+API_KEY=your-gemini-api-key
+MODEL_NAME=gemini-2.0-flash
+```
+
+**OpenAI:**
+```env
+MODEL_PROVIDER=openai
+API_KEY=your-openai-api-key
+MODEL_NAME=gpt-4o-mini
+```
+
+**Ollama (Local):**
+```env
+MODEL_PROVIDER=ollama
+BASE_URL=http://localhost:11434/v1
+MODEL_NAME=llama3.2
+```
 
 ---
 
@@ -89,22 +112,14 @@ See `.env.example` for the full list.
 # Start API server (default)
 python main.py
 
-# Start API server with hot-reload (development)
+# Start API server with hot-reload
 python main.py --reload
 
 # Custom host/port
-python main.py --host 0.0.0.0 --port 9000
+python main.py --host 127.0.0.1 --port 8000
 
-# Interactive terminal
+# Interactive terminal mode
 python main.py --mode terminal
-
-# Run tests
-python -m pytest tests/ -v
-
-# Use scripts
-./scripts/start.sh        # API server
-./scripts/terminal.sh     # Terminal UI
-./scripts/test.sh         # Tests
 ```
 
 ---
@@ -113,36 +128,32 @@ python -m pytest tests/ -v
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/` | Welcome / status |
-| GET | `/health` | Health check |
-| POST | `/chat` | Send a message |
-| POST | `/chat/stream` | Streaming response (SSE) |
-| GET | `/tools` | List available tools |
-| POST | `/tools/execute` | Execute a tool directly |
-| GET | `/memory/conversations` | List conversations |
-| GET | `/memory/conversations/{id}` | Get conversation + messages |
-| DELETE | `/memory/conversations/{id}` | Delete conversation |
-| GET | `/memory/preferences` | Get user preferences |
-| POST | `/memory/preferences` | Set a preference |
-| POST | `/memory/search` | Semantic search (if vector enabled) |
+| `GET` | `/` | Service name, version, and status |
+| `GET` | `/health` | Health check (`status`, `version`, `provider`, `model`, `timestamp`) |
+| `POST` | `/chat` | Send a message and receive a response |
+| `POST` | `/chat/stream` | Stream response tokens via Server-Sent Events (`text/event-stream`) |
+| `GET` | `/tools` | List registered tools and parameter schemas |
+| `POST` | `/tools/execute` | Execute a tool directly |
+| `GET` | `/memory/conversations` | List stored conversations |
+| `POST` | `/memory/conversations` | Create a new conversation |
+| `GET` | `/memory/conversations/{id}` | Get conversation metadata and messages (`404` if missing) |
+| `DELETE` | `/memory/conversations/{id}` | Delete a conversation |
+| `GET` | `/memory/preferences` | Get all stored preferences |
+| `POST` | `/memory/preferences` | Set a preference |
+| `POST` | `/memory/search` | Semantic search over stored memories (when vector memory is enabled) |
 
-### Chat Example
+### Example Requests
 
 ```bash
 curl -X POST http://localhost:8000/chat \
   -H "Content-Type: application/json" \
-  -d '{
-    "message": "What time is it and list my files?",
-    "enable_tools": true
-  }'
+  -d '{"message": "What time is it?", "enable_tools": true}'
 ```
-
-### Streaming Example
 
 ```bash
 curl -X POST http://localhost:8000/chat/stream \
   -H "Content-Type: application/json" \
-  -d '{"message": "Tell me about quantum computing", "stream": true}'
+  -d '{"message": "status"}'
 ```
 
 ---
@@ -152,163 +163,42 @@ curl -X POST http://localhost:8000/chat/stream \
 ```
 JARVIS/
 ├── app/
-│   ├── api/              # FastAPI routes + middleware
-│   │   └── routes/       # chat, memory, tools, health
-│   ├── agent/            # ReAct reasoning loop + tool executor
-│   ├── llm/              # LLM abstraction (OpenAI-compatible)
-│   ├── memory/           # Short-term (buffer) + Long-term (SQLite) + Vector
-│   ├── tools/            # Tool registry + all tool implementations
-│   │   ├── system_tools/ # get_time, list_files, read_file, write_file, run_python
-│   │   └── engineering_tools/ # Scaffold for CAD, automation, simulation
-│   ├── voice/            # TTS (pyttsx3) + STT (Whisper)
-│   ├── ui/               # Terminal interface
-│   ├── models/           # Pydantic data models
-│   ├── services/         # Orchestration services
-│   ├── core/             # Config, logging, exceptions
-│   └── utils/            # Helpers, validators
-├── data/                 # SQLite DB + workspace files
-├── logs/                 # Application logs
-├── tests/                # Pytest test suite
-├── scripts/              # Setup and startup scripts
-├── main.py               # Entry point
-├── requirements.txt
-└── .env.example
+│   ├── api/                  # FastAPI factory, middleware, and routes (chat, health, memory, tools)
+│   ├── agent/                # ReAct reasoning loop (engine.py) & tool executor (executor.py)
+│   ├── llm/                  # BaseLLMProvider, OpenAIProvider, OfflineFallbackProvider, factory
+│   ├── memory/               # Short-term deque buffer, Long-term SQLite, optional ChromaDB vector store
+│   ├── tools/                # ToolRegistry, loader, workspace-confined system tools, engineering scaffold
+│   ├── voice/                # Optional TTS (pyttsx3) & STT (Whisper)
+│   ├── ui/                   # Rich interactive terminal UI
+│   ├── models/               # Pydantic request/response schemas
+│   ├── services/             # ChatService orchestration
+│   ├── core/                 # Pydantic Settings config, exceptions, structured logging
+│   └── utils/                # Helpers & input validators
+├── frontend/                 # React + Vite + Tailwind + Three.js Neural Interface
+├── tests/                    # Pytest suite
+├── scripts/                  # Setup & launch scripts
+├── main.py                   # CLI & server entry point
+├── requirements.txt          # Backend Python dependencies
+└── .env.example              # Safe environment variable template
 ```
-
-### Agent Loop (ReAct Pattern)
-
-```
-User Message
-    ↓
-Build Context (system prompt + conversation history)
-    ↓
-Call LLM (with tool schemas)
-    ↓
-Tool calls? ──No──→ Return final response
-    ↓ Yes
-Execute tools (parallel)
-    ↓
-Feed tool results back to LLM
-    ↓
-Repeat (max 8 iterations)
-```
-
-### Memory Architecture
-
-- **Short-term**: In-process deque (sliding window, configurable size)
-- **Long-term**: SQLite — stores all conversations, messages, preferences
-- **Vector** (optional): ChromaDB for semantic search over past conversations
-
----
-
-## Terminal UI Commands
-
-```
-/new          Start a new conversation
-/history      Show recent conversations
-/tools        List available tools
-/clear        Clear screen
-/voice        Toggle voice input/output
-/help         Show help
-/quit         Exit
-```
-
----
-
-## Using Local Models (Ollama)
-
-```bash
-# Install Ollama and pull a model
-ollama pull llama3.2
-
-# Configure .env
-BASE_URL=http://localhost:11434/v1
-API_KEY=ollama
-MODEL_NAME=llama3.2
-MODEL_PROVIDER=ollama
-```
-
----
-
-## How to Add a New Tool
-
-1. Create `app/tools/system_tools/my_tool.py`:
-
-```python
-from app.tools.base import BaseTool
-from typing import Any, Dict
-
-class MyTool(BaseTool):
-    name = "my_tool"
-    description = "Does something useful."
-    parameters_schema = {
-        "type": "object",
-        "properties": {
-            "input": {"type": "string", "description": "Input value."}
-        },
-        "required": ["input"]
-    }
-
-    async def execute(self, input: str, **kwargs: Any) -> Dict[str, Any]:
-        return {"result": f"Processed: {input}"}
-```
-
-2. Register it in `app/tools/loader.py`:
-
-```python
-from app.tools.system_tools.my_tool import MyTool
-registry.register(MyTool())
-```
-
-That's it. JARVIS will automatically expose it to the LLM.
-
----
-
-## Optional Features
-
-| Feature | How to Enable |
-|---|---|
-| Voice I/O | Set `ENABLE_VOICE=true`, install `pyttsx3` |
-| Speech-to-Text | Set `STT_ENGINE=whisper`, install `openai-whisper` |
-| Vector Memory | Set `ENABLE_VECTOR_MEMORY=true`, install `chromadb` |
-| Shell Tool | Set `ENABLE_SHELL_TOOL=true` (⚠️ security risk) |
-| Streaming | Set `ENABLE_STREAMING=true` (default on) |
-
----
-
-## Upgrade Suggestions
-
-1. **Multi-agent support** — Spawn sub-agents for parallel tasks
-2. **Web search tool** — Add DuckDuckGo/Tavily search
-3. **Code interpreter** — Enhanced sandboxed Python execution
-4. **REST client tool** — Allow JARVIS to call external APIs
-5. **Wake word** — Implement `WakeWordDetector` with pvporcupine
-6. **Task scheduler** — Cron-based scheduled tasks via APScheduler
-7. **Web UI** — React/Next.js frontend with streaming support
-8. **Auth** — Add JWT authentication to the API
-9. **Docker** — Containerise with docker-compose (API + Ollama)
-10. **Plugins** — Dynamic tool loading from Python packages
 
 ---
 
 ## Running Tests
 
 ```bash
-# All tests
-pytest tests/ -v
+# Run full backend test suite
+python -m pytest tests/ -v
 
-# Specific module
-pytest tests/test_tools.py -v
-pytest tests/test_memory.py -v
-pytest tests/test_api.py -v
-
-# With coverage
-pip install pytest-cov
-pytest tests/ --cov=app --cov-report=html
+# Run a specific test file
+python -m pytest tests/test_tools.py -v
+python -m pytest tests/test_memory.py -v
+python -m pytest tests/test_api.py -v
+python -m pytest tests/test_agent_and_llm.py -v
 ```
 
 ---
 
 ## License
 
-MIT — build something great.
+MIT
