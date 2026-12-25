@@ -55,7 +55,7 @@ const Sidebar = ({ conversations, activeId, onSelect, onNew }) => {
 
       <div className="pt-6 border-t border-white/5 space-y-3 mt-4">
         <div className="w-full flex items-center gap-4 px-4 py-3 text-[11px] font-mono uppercase tracking-widest text-[#8b949e]/70 rounded-xl">
-          <History size={16} /> Archive: {conversations.length} logs
+          <History size={16} /> Archive: {conversations.length} {conversations.length === 1 ? 'log' : 'logs'}
         </div>
         <div className="w-full flex items-center gap-4 px-4 py-3 text-[11px] font-mono uppercase tracking-widest text-[#8b949e]/70 rounded-xl">
           <Settings size={16} /> Local Neural Link

@@ -56,8 +56,8 @@ const CoreVisualizer = ({ state }) => {
 
 const NeuralCore3D = ({ state = 'idle' }) => {
     return (
-        <div className="w-full h-full min-h-[300px] relative pointer-events-none md:pointer-events-auto filter drop-shadow-[0_0_15px_rgba(0,242,255,0.3)]">
-            <Canvas camera={{ position: [0, 0, 4], fov: 45 }}>
+        <div className="w-full h-full min-h-[190px] relative pointer-events-none md:pointer-events-auto filter drop-shadow-[0_0_15px_rgba(0,242,255,0.3)]">
+            <Canvas camera={{ position: [0, 0, 5.4], fov: 45 }}>
                 <CoreVisualizer state={state} />
             </Canvas>
         </div>

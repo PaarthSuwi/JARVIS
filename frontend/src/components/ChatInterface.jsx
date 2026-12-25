@@ -8,6 +8,7 @@ import ChatMessage from './ChatMessage';
 const ChatInterface = ({
   conversationId,
   onConversationCreated,
+  onHistoryRefresh,
   onStateChange,
   voiceEnabled,
 }) => {
@@ -106,6 +107,8 @@ const ChatInterface = ({
         conversationIdRef.current = response.conversation_id;
         skipNextLoadRef.current = response.conversation_id;
         onConversationCreated?.(response.conversation_id);
+      } else {
+        onHistoryRefresh?.();
       }
 
       setMessages((prev) => [

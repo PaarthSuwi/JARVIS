@@ -155,15 +155,16 @@ function App() {
           </div>
         </header>
 
-        <div className="flex-1 flex flex-col items-center justify-start p-6 md:p-12 gap-8 relative overflow-hidden">
-          <div className="mt-4 py-8 pointer-events-none md:pointer-events-auto w-full max-w-[400px]">
+        <div className="flex-1 flex flex-col items-center justify-start px-6 pt-4 pb-6 md:px-12 gap-4 relative overflow-hidden min-h-0">
+          <div className="h-48 shrink-0 pointer-events-none md:pointer-events-auto w-full max-w-[360px]">
             <NeuralCore3D state={jarvisState} />
           </div>
 
-          <div className="w-full max-w-5xl h-full flex items-start justify-center overflow-hidden">
+          <div className="w-full max-w-5xl flex-1 min-h-0 flex items-start justify-center overflow-hidden">
             <ChatInterface
               conversationId={activeConvId}
               onConversationCreated={handleConversationCreated}
+              onHistoryRefresh={loadHistory}
               onStateChange={handleStateChange}
               voiceEnabled={voiceEnabled}
             />
