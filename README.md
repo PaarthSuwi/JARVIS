@@ -69,10 +69,10 @@ See [`.env.example`](.env.example) for the full configuration template.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `MODEL_PROVIDER` | No | `offline` | Provider: `offline`, `openai`, `google`, `gemini`, `ollama`, `azure`, `custom` |
-| `API_KEY` | No | `""` | BYOK API key for OpenAI / Gemini / compatible provider (blank uses offline mode) |
-| `BASE_URL` | No | `https://api.openai.com/v1` | Override for OpenAI-compatible endpoints (Ollama, Gemini, LiteLLM) |
-| `MODEL_NAME` | No | `jarvis-offline` | Model identifier (e.g. `gpt-4o-mini`, `gemini-2.0-flash`, `llama3.2`) |
+| `MODEL_PROVIDER` | No | `offline` | Provider: `offline`, `groq`, `openrouter`, `google`, `gemini`, `ollama`, `openai`, `azure`, `custom` |
+| `API_KEY` | No | `""` | Optional free-tier / BYOK API key for Groq / OpenRouter / Gemini / OpenAI (blank uses offline mode) |
+| `BASE_URL` | No | `https://api.openai.com/v1` | Auto-set for `groq`, `openrouter`, `google`, `ollama`; override for custom endpoints |
+| `MODEL_NAME` | No | `jarvis-offline` | Model identifier (e.g. `llama-3.3-70b-versatile`, `meta-llama/llama-3.3-70b-instruct:free`, `gemini-2.0-flash`, `llama3.2`) |
 | `DB_PATH` | No | `data/jarvis.db` | SQLite database path |
 | `WORKSPACE_ROOT` | No | `data/workspace` | Sandboxed workspace root for file/code tools |
 | `ENABLE_PYTHON_TOOL` | No | `true` | Enable `run_python` execution inside `WORKSPACE_ROOT` |
@@ -81,9 +81,23 @@ See [`.env.example`](.env.example) for the full configuration template.
 | `ENABLE_VOICE` | No | `false` | Enable backend TTS/STT voice services |
 | `DEBUG` | No | `false` | Enable debug logging |
 
-### BYOK Provider Examples
+### Free Online & Local Provider Examples (With Automatic Offline Fallback)
 
-**Google Gemini:**
+**Groq (Free Tier):**
+```env
+MODEL_PROVIDER=groq
+API_KEY=your-groq-api-key
+MODEL_NAME=llama-3.3-70b-versatile
+```
+
+**OpenRouter (`:free` Models):**
+```env
+MODEL_PROVIDER=openrouter
+API_KEY=your-openrouter-api-key
+MODEL_NAME=meta-llama/llama-3.3-70b-instruct:free
+```
+
+**Google Gemini (Free AI Studio Tier):**
 ```env
 MODEL_PROVIDER=google
 API_KEY=your-gemini-api-key

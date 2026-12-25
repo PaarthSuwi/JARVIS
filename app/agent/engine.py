@@ -17,8 +17,9 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 from app.agent.executor import ToolExecutor
 from app.core.config import get_settings
-from app.core.exceptions import AgentError, MaxIterationsError
+from app.core.exceptions import AgentError, LLMError, MaxIterationsError
 from app.core.logging import get_logger
+from app.llm.offline_provider import OfflineFallbackProvider
 from app.llm.providers import get_llm_provider
 from app.memory.service import MemoryService
 from app.models.chat import ChatResponse, Role
@@ -35,6 +36,7 @@ class AgentEngine:
     def __init__(self, memory_service: MemoryService) -> None:
         self._memory = memory_service
         self._llm = get_llm_provider()
+        self._fallback_llm: Optional[OfflineFallbackProvider] = None
         self._executor = ToolExecutor()
         self._registry = get_tool_registry()
         self._settings = get_settings()
@@ -42,6 +44,25 @@ class AgentEngine:
             f"[Agent] Engine initialised — model={self._llm.model_name} "
             f"tools={self._registry.list_names()}"
         )
+
+    def _get_fallback_llm(self) -> OfflineFallbackProvider:
+        if self._fallback_llm is None:
+            self._fallback_llm = OfflineFallbackProvider(model="jarvis-offline")
+        return self._fallback_llm
+
+    async def _llm_chat_with_fallback(
+        self, messages: List[Dict[str, Any]], tools: Optional[List[Dict[str, Any]]]
+    ) -> Dict[str, Any]:
+        try:
+            return await self._llm.chat(messages=messages, tools=tools)
+        except LLMError as exc:
+            if isinstance(self._llm, OfflineFallbackProvider):
+                raise
+            logger.warning(
+                f"[Agent] Online LLM '{self._llm.model_name}' unavailable ({exc}); "
+                "falling back to OfflineFallbackProvider."
+            )
+            return await self._get_fallback_llm().chat(messages=messages, tools=tools)
 
     def _build_system_prompt(self) -> str:
         """Construct the system prompt with persona + tool awareness."""
@@ -87,7 +108,7 @@ class AgentEngine:
         for iteration in range(MAX_ITERATIONS):
             logger.debug(f"[Agent] Iteration {iteration + 1}/{MAX_ITERATIONS}")
 
-            llm_response = await self._llm.chat(messages=messages, tools=tools)
+            llm_response = await self._llm_chat_with_fallback(messages=messages, tools=tools)
             finish_reason = llm_response.get("finish_reason", "stop")
             content = llm_response.get("content", "")
             raw_tool_calls = llm_response.get("tool_calls")
@@ -199,9 +220,20 @@ class AgentEngine:
         chunks: List[str] = []
         completed = False
         try:
-            async for token in self._llm.stream_chat(messages=messages):
-                chunks.append(token)
-                yield token
+            try:
+                async for token in self._llm.stream_chat(messages=messages):
+                    chunks.append(token)
+                    yield token
+            except LLMError as exc:
+                if isinstance(self._llm, OfflineFallbackProvider) or chunks:
+                    raise
+                logger.warning(
+                    f"[Agent] Online stream '{self._llm.model_name}' unavailable ({exc}); "
+                    "falling back to OfflineFallbackProvider."
+                )
+                async for token in self._get_fallback_llm().stream_chat(messages=messages):
+                    chunks.append(token)
+                    yield token
             completed = True
         finally:
             full_response = "".join(chunks)

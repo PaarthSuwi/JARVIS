@@ -4,8 +4,10 @@ LLM Provider Factory
 Returns the correct provider instance based on MODEL_PROVIDER env var.
 Supports:
   - offline / local / fallback : Deterministic zero-cost local provider
+  - groq                       : Groq free-tier OpenAI-compatible API (falls back to offline if no API_KEY)
+  - openrouter                 : OpenRouter `:free` OpenAI-compatible API (falls back to offline if no API_KEY)
+  - google / gemini            : Gemini free-tier OpenAI-compatible endpoint (falls back to offline if no API_KEY)
   - openai / azure / litellm   : OpenAI-compatible API (falls back to offline if no API_KEY)
-  - google / gemini            : Gemini via Google's OpenAI-compatible endpoint (falls back to offline if no API_KEY)
   - ollama                     : Local Ollama OpenAI-compatible server
   - custom                     : Any OpenAI-compatible endpoint via BASE_URL
 """
@@ -33,8 +35,18 @@ _PLACEHOLDER_KEYS = {
 }
 
 _GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+_GROQ_OPENAI_BASE_URL = "https://api.groq.com/openai/v1"
+_OPENROUTER_OPENAI_BASE_URL = "https://openrouter.ai/api/v1"
 _OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434/v1"
 _OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1"
+
+
+_OPENAI_COMPAT_PRESETS = {
+    "google": (_GEMINI_OPENAI_BASE_URL, "gemini-2.0-flash"),
+    "gemini": (_GEMINI_OPENAI_BASE_URL, "gemini-2.0-flash"),
+    "groq": (_GROQ_OPENAI_BASE_URL, "llama-3.3-70b-versatile"),
+    "openrouter": (_OPENROUTER_OPENAI_BASE_URL, "meta-llama/llama-3.3-70b-instruct:free"),
+}
 
 
 def _has_real_key(api_key: str) -> bool:
@@ -54,10 +66,11 @@ def get_llm_provider() -> "BaseLLMProvider":
         model = settings.model_name or "jarvis-offline"
         return OfflineFallbackProvider(model=model)
 
-    if provider in ("google", "gemini"):
+    if provider in _OPENAI_COMPAT_PRESETS:
+        preset_url, preset_model = _OPENAI_COMPAT_PRESETS[provider]
         if not _has_real_key(api_key):
             logger.info(
-                "[LLM] No API_KEY configured for Gemini — using OfflineFallbackProvider."
+                f"[LLM] No API_KEY configured for '{provider}' — using OfflineFallbackProvider."
             )
             from app.llm.offline_provider import OfflineFallbackProvider
 
@@ -66,13 +79,13 @@ def get_llm_provider() -> "BaseLLMProvider":
         from app.llm.openai_provider import OpenAIProvider
 
         base_url = (
-            _GEMINI_OPENAI_BASE_URL
+            preset_url
             if settings.base_url.rstrip("/") == _OPENAI_DEFAULT_BASE_URL.rstrip("/")
             else settings.base_url
         )
         model = settings.model_name.removeprefix("models/")
         if model == "jarvis-offline":
-            model = "gemini-2.0-flash"
+            model = preset_model
         return OpenAIProvider(
             api_key=api_key,
             model=model,

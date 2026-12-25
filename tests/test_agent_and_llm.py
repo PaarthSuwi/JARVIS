@@ -101,6 +101,55 @@ def test_provider_factory_ollama_uses_local_url(monkeypatch):
     assert "localhost:11434" in str(provider._client.base_url)
 
 
+def test_provider_factory_free_online_presets(monkeypatch):
+    from app.llm.openai_provider import OpenAIProvider
+    from app.llm.providers import get_llm_provider
+
+    monkeypatch.setenv("MODEL_PROVIDER", "groq")
+    monkeypatch.setenv("API_KEY", "dummy-groq-key")
+    monkeypatch.setenv("BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("MODEL_NAME", "jarvis-offline")
+    _clear_caches()
+
+    groq_provider = get_llm_provider()
+    assert isinstance(groq_provider, OpenAIProvider)
+    assert groq_provider.model_name == "llama-3.3-70b-versatile"
+    assert "api.groq.com" in str(groq_provider._client.base_url)
+
+    monkeypatch.setenv("MODEL_PROVIDER", "openrouter")
+    monkeypatch.setenv("API_KEY", "dummy-or-key")
+    monkeypatch.setenv("BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("MODEL_NAME", "jarvis-offline")
+    _clear_caches()
+
+    or_provider = get_llm_provider()
+    assert isinstance(or_provider, OpenAIProvider)
+    assert or_provider.model_name.endswith(":free")
+    assert "openrouter.ai" in str(or_provider._client.base_url)
+
+
+@pytest.mark.asyncio
+async def test_agent_engine_falls_back_to_offline_on_llm_error(monkeypatch, temp_db):
+    from app.agent.engine import AgentEngine
+    from app.core.exceptions import LLMRateLimitError
+    from app.memory.database import init_db_sync
+    from app.memory.service import MemoryService
+
+    monkeypatch.setenv("MODEL_PROVIDER", "groq")
+    monkeypatch.setenv("API_KEY", "dummy-groq-key")
+    _clear_caches()
+    init_db_sync()
+
+    memory = MemoryService()
+    cid = await memory.start_conversation()
+    engine = AgentEngine(memory)
+
+    with patch.object(engine._llm, "chat", new=AsyncMock(side_effect=LLMRateLimitError("429 quota"))):
+        resp = await engine.chat("What time is it?", cid, enable_tools=True)
+        assert "get_time" in resp.tools_used
+        assert resp.response
+
+
 # ── OfflineFallbackProvider Tests ─────────────────────────────
 
 @pytest.mark.asyncio
