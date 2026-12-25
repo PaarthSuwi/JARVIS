@@ -26,6 +26,7 @@ from typing import Optional
 try:
     from rich.console import Console
     from rich.markdown import Markdown
+    from rich.markup import escape as rich_escape
     from rich.panel import Panel
     from rich.prompt import Prompt
     from rich.rule import Rule
@@ -35,6 +36,9 @@ try:
     HAS_RICH = True
 except ImportError:
     HAS_RICH = False
+
+    def rich_escape(value: str) -> str:
+        return value
 
 from app.core.config import get_settings
 from app.core.logging import get_logger, setup_logging
@@ -113,7 +117,7 @@ class TerminalUI:
 
     def _print_error(self, text: str) -> None:
         if HAS_RICH and self._console:
-            self._console.print(f"[red]Error: {text}[/red]")
+            self._console.print(f"[red]Error: {rich_escape(text)}[/red]")
         else:
             print(f"Error: {text}", file=sys.stderr)
 
@@ -146,7 +150,12 @@ class TerminalUI:
         registry = get_tool_registry()
         self._print("\n  Available tools:", style="bold")
         for t in registry.list_tools():
-            self._print(f"  • [cyan]{t.name}[/cyan] — {t.description}" if HAS_RICH else f"  • {t.name} — {t.description}")
+            if HAS_RICH:
+                self._print(
+                    f"  • [cyan]{rich_escape(t.name)}[/cyan] — {rich_escape(t.description)}"
+                )
+            else:
+                self._print(f"  • {t.name} — {t.description}")
 
     def _cmd_help(self) -> None:
         self._print(HELP_TEXT)

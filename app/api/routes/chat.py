@@ -8,7 +8,7 @@ POST /chat/stream   — streaming chat (SSE)
 from __future__ import annotations
 
 import json
-from typing import Optional
+from typing import Union
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -25,13 +25,15 @@ logger = get_logger(__name__)
     "",
     response_model=ChatResponse,
     summary="Send a message to JARVIS",
-    description="Process a user message through the agent and return a response.",
+    description="Process a user message through the agent and return a response (or SSE stream if stream=true).",
 )
 async def chat(
     request: ChatRequest,
     service: ChatService = Depends(get_chat_service),
-) -> ChatResponse:
-    """Standard (non-streaming) chat endpoint."""
+) -> Union[ChatResponse, StreamingResponse]:
+    """Standard (or streaming when request.stream=True) chat endpoint."""
+    if request.stream:
+        return await chat_stream(request=request, service=service)
     try:
         response = await service.handle_message(request)
         return response
@@ -53,14 +55,15 @@ async def chat_stream(
     service: ChatService = Depends(get_chat_service),
 ) -> StreamingResponse:
     """Streaming chat endpoint — returns SSE stream."""
-    logger.info(f"[API/stream] Streaming for conv={request.conversation_id}")
+    conv_id, token_stream = await service.prepare_stream(request)
+    logger.info(
+        f"[API/stream] Streaming for conv={conv_id} tools={request.enable_tools}"
+    )
 
     async def token_generator():
+        yield f"data: {json.dumps({'type': 'meta', 'conversation_id': conv_id})}\n\n"
         try:
-            async for token in service.stream_response(
-                message=request.message,
-                conversation_id=request.conversation_id,
-            ):
+            async for token in token_stream:
                 yield f"data: {json.dumps({'token': token})}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as exc:
@@ -73,5 +76,6 @@ async def chat_stream(
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
+            "X-Conversation-Id": conv_id,
         },
     )

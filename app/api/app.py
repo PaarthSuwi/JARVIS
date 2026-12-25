@@ -91,3 +91,6 @@ def create_app() -> FastAPI:
     app.include_router(tools.router)
 
     return app
+
+
+app = create_app()

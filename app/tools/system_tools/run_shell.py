@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import re
 import shlex
+import subprocess
+import sys
 from typing import Any, Dict
 
 from app.core.config import get_settings
@@ -75,14 +77,41 @@ class RunShellTool(BaseTool):
                 "stderr": "",
                 "return_code": -1,
             }
+        except OSError as exc:
+            return {
+                "success": False,
+                "error": f"Failed to execute command '{base_cmd}': {exc}",
+                "stdout": "",
+                "stderr": "",
+                "return_code": -1,
+            }
         try:
             stdout, stderr = await asyncio.wait_for(
                 proc.communicate(), timeout=TIMEOUT_SECONDS
             )
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.communicate()
-            return {"error": f"Command timed out after {TIMEOUT_SECONDS}s."}
+            if sys.platform == "win32" and proc.pid:
+                subprocess.run(
+                    ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            try:
+                await asyncio.wait_for(proc.communicate(), timeout=2)
+            except asyncio.TimeoutError:
+                pass
+            return {
+                "success": False,
+                "error": f"Command timed out after {TIMEOUT_SECONDS}s.",
+                "stdout": "",
+                "stderr": "",
+                "return_code": -1,
+            }
 
         return {
             "success": proc.returncode == 0,

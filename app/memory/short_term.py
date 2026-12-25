@@ -40,6 +40,10 @@ class ShortTermMemory:
         """Return all messages for this conversation (in order)."""
         return list(self._get_or_create(conversation_id))
 
+    def has_conversation(self, conversation_id: str) -> bool:
+        """Return True if an active STM buffer exists for this conversation."""
+        return conversation_id in self._buffers
+
     def clear(self, conversation_id: str) -> None:
         """Clear context for a conversation."""
         if conversation_id in self._buffers:

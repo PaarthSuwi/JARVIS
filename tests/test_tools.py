@@ -213,3 +213,41 @@ async def test_run_shell_security_guards(monkeypatch, temp_workspace):
 
     monkeypatch.setenv("ENABLE_SHELL_TOOL", "false")
     get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_tool_edge_cases_and_sandbox_regressions(monkeypatch, temp_workspace):
+    from app.core.config import get_settings
+    from app.core.exceptions import ToolSecurityError
+    from app.tools.system_tools.list_files import ListFilesTool
+    from app.tools.system_tools.read_file import ReadFileTool
+    from app.tools.system_tools.run_python import RunPythonTool
+    from app.tools.system_tools.write_file import WriteFileTool
+
+    writer = WriteFileTool()
+    reader = ReadFileTool()
+    lister = ListFilesTool()
+    py = RunPythonTool()
+
+    await writer.execute(path="note.txt", content="hello")
+    not_dir = await lister.execute(path="note.txt")
+    assert "not a directory" in not_dir["error"].lower()
+
+    bad_enc = await reader.execute(path="note.txt", encoding="no-such-encoding")
+    assert "encoding" in bad_enc["error"].lower()
+
+    empty_read = await reader.execute(path="   ")
+    assert "empty" in empty_read["error"].lower()
+
+    with pytest.raises(ToolSecurityError):
+        await py.execute(code="print(1)", timeout=True)
+
+    outside_file = temp_workspace.parent / "jarvis_outside_secret.txt"
+    outside_file.write_text("TOP_SECRET", encoding="utf-8")
+    try:
+        res = await py.execute(code=f"print(open({str(outside_file)!r}).read())")
+        assert res["success"] is False
+        assert "PermissionError" in res["stderr"]
+    finally:
+        outside_file.unlink(missing_ok=True)
+        get_settings.cache_clear()

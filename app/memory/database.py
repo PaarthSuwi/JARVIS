@@ -17,6 +17,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+_wal_configured_paths: set[str] = set()
 
 def get_db_path() -> str:
     return str(get_settings().db_path_resolved)
@@ -57,10 +58,12 @@ def init_db_sync(db_path: Optional[str] = None) -> None:
     """Synchronous schema init — safe to call at startup."""
     path = db_path or get_db_path()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=30.0)
     try:
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript(SCHEMA)
         conn.commit()
+        _wal_configured_paths.add(path)
         logger.info(f"SQLite database initialised at {path}")
     finally:
         conn.close()
@@ -69,8 +72,10 @@ def init_db_sync(db_path: Optional[str] = None) -> None:
 async def get_db() -> aiosqlite.Connection:
     """Open and return an async SQLite connection (caller must close)."""
     path = get_db_path()
-    db = await aiosqlite.connect(path)
+    db = await aiosqlite.connect(path, timeout=30.0)
     db.row_factory = aiosqlite.Row
-    await db.execute("PRAGMA journal_mode=WAL")
+    if path not in _wal_configured_paths:
+        await db.execute("PRAGMA journal_mode=WAL")
+        _wal_configured_paths.add(path)
     await db.execute("PRAGMA foreign_keys=ON")
     return db

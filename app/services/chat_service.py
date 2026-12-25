@@ -44,13 +44,30 @@ class ChatService:
         )
         return response
 
+    async def prepare_stream(
+        self, request: ChatRequest
+    ) -> tuple[str, AsyncIterator[str]]:
+        """Ensure conversation exists and return (conversation_id, token_stream)."""
+        conv_id = await self._memory.ensure_conversation(request.conversation_id)
+        stream = self._agent.stream_chat(
+            user_message=request.message,
+            conversation_id=conv_id,
+            enable_tools=request.enable_tools,
+        )
+        return conv_id, stream
+
     async def stream_response(
-        self, message: str, conversation_id: Optional[str] = None
+        self,
+        message: str,
+        conversation_id: Optional[str] = None,
+        enable_tools: bool = True,
     ) -> AsyncIterator[str]:
         """Stream a response token by token."""
         conv_id = await self._memory.ensure_conversation(conversation_id)
         async for token in self._agent.stream_chat(
-            user_message=message, conversation_id=conv_id
+            user_message=message,
+            conversation_id=conv_id,
+            enable_tools=enable_tools,
         ):
             yield token
 

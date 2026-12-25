@@ -35,28 +35,32 @@ class ListFilesTool(BaseTool):
         target = resolve_workspace_path(path)
         if not target.exists():
             return {"error": f"Path '{path}' does not exist.", "files": []}
+        if not target.is_dir():
+            return {"error": f"Path '{path}' is not a directory.", "files": []}
 
+        workspace = get_settings().workspace_root_resolved
         entries: List[Dict[str, Any]] = []
-        if recursive:
-            for item in sorted(target.rglob("*")):
-                entries.append(
-                    {
-                        "name": item.name,
-                        "path": str(item.relative_to(get_settings().workspace_root_resolved)),
-                        "type": "file" if item.is_file() else "directory",
-                        "size": item.stat().st_size if item.is_file() else None,
-                    }
-                )
-        else:
-            for item in sorted(target.iterdir()):
-                entries.append(
-                    {
-                        "name": item.name,
-                        "path": str(item.relative_to(get_settings().workspace_root_resolved)),
-                        "type": "file" if item.is_file() else "directory",
-                        "size": item.stat().st_size if item.is_file() else None,
-                    }
-                )
+        iterator = sorted(target.rglob("*")) if recursive else sorted(target.iterdir())
+        for item in iterator:
+            try:
+                resolved = item.resolve()
+            except OSError:
+                continue
+            if not resolved.is_relative_to(workspace):
+                continue
+            try:
+                is_file = item.is_file()
+                size = item.stat().st_size if is_file else None
+            except OSError:
+                continue
+            entries.append(
+                {
+                    "name": item.name,
+                    "path": str(item.relative_to(workspace)),
+                    "type": "file" if is_file else "directory",
+                    "size": size,
+                }
+            )
 
         return {
             "path": path or "/",

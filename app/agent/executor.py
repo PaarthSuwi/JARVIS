@@ -44,10 +44,31 @@ class ToolExecutor:
 
         # Parse JSON arguments
         try:
-            args: Dict[str, Any] = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+            args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
         except json.JSONDecodeError as exc:
             logger.error(f"[Executor] Bad JSON args for {tool_name}: {exc}")
-            args = {}
+            return ToolResult(
+                tool_call_id=tc_id,
+                tool_name=tool_name,
+                result=None,
+                error=f"Invalid JSON arguments for '{tool_name}': {exc}",
+            )
+
+        if not isinstance(args, dict):
+            return ToolResult(
+                tool_call_id=tc_id,
+                tool_name=tool_name,
+                result=None,
+                error=f"Invalid arguments for '{tool_name}': expected JSON object.",
+            )
+
+        if "self" in args:
+            return ToolResult(
+                tool_call_id=tc_id,
+                tool_name=tool_name,
+                result=None,
+                error=f"Invalid argument key 'self' for '{tool_name}'.",
+            )
 
         logger.info(f"[Executor] → {tool_name}({args})")
         start = time.perf_counter()

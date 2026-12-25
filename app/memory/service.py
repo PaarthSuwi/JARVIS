@@ -59,11 +59,14 @@ class MemoryService:
         return True
 
     async def ensure_conversation(self, conversation_id: Optional[str] = None) -> str:
-        """Return an existing conv ID or create a new one."""
-        if conversation_id:
-            exists = await self.load_conversation(conversation_id)
-            if exists:
-                return conversation_id
+        """Return an existing conv ID or create a new one without clobbering active STM."""
+        cid_clean = conversation_id.strip() if conversation_id else None
+        if cid_clean:
+            conv = await self._ltm.get_conversation(cid_clean)
+            if conv:
+                if not self._stm.has_conversation(cid_clean):
+                    await self.load_conversation(cid_clean)
+                return cid_clean
         # Create fresh
         cid = str(uuid4())
         await self.start_conversation(conversation_id=cid)
@@ -79,9 +82,10 @@ class MemoryService:
     ) -> Optional[Dict[str, Any]]:
         return await self._ltm.get_conversation(conversation_id)
 
-    async def delete_conversation(self, conversation_id: str) -> None:
-        await self._ltm.delete_conversation(conversation_id)
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        deleted = await self._ltm.delete_conversation(conversation_id)
         self._stm.remove_conversation(conversation_id)
+        return deleted
 
     # ── Message operations ────────────────────────────────────
 

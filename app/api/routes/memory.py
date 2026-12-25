@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.logging import get_logger
 from app.memory.service import MemoryService, get_memory_service
@@ -35,13 +35,13 @@ class PreferenceRequest(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str
-    top_k: int = 5
+    top_k: int = Field(default=5, ge=1, le=50)
 
 
 @router.get("/conversations", summary="List all conversations")
 async def list_conversations(
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     memory: MemoryService = Depends(get_memory_service),
 ) -> List[Dict[str, Any]]:
     return await memory.list_conversations(limit=limit, offset=offset)
@@ -85,7 +85,12 @@ async def delete_conversation(
     conversation_id: str,
     memory: MemoryService = Depends(get_memory_service),
 ) -> None:
-    await memory.delete_conversation(conversation_id)
+    deleted = await memory.delete_conversation(conversation_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Conversation '{conversation_id}' not found.",
+        )
 
 
 @router.get("/preferences", summary="Get all user preferences")
@@ -107,7 +112,7 @@ async def set_preference(
 @router.post("/search", summary="Semantic search (requires vector memory)")
 async def semantic_search(
     query: Optional[str] = Query(default=None),
-    top_k: int = Query(default=5),
+    top_k: int = Query(default=5, ge=1, le=50),
     req: Optional[SearchRequest] = Body(default=None),
     memory: MemoryService = Depends(get_memory_service),
 ) -> Dict[str, Any]:

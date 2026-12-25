@@ -98,10 +98,13 @@ class AgentEngine:
                 break
 
             # There are tool calls to execute
-            logger.info(
-                f"[Agent] Tool calls requested: "
-                f"{[tc['function']['name'] for tc in raw_tool_calls]}"
-            )
+            tool_names = [
+                tc.get("function", {}).get("name", "unknown")
+                if isinstance(tc, dict)
+                else "unknown"
+                for tc in raw_tool_calls
+            ]
+            logger.info(f"[Agent] Tool calls requested: {tool_names}")
 
             # Add assistant message with tool_calls to context
             self._memory.add_assistant_tool_call_to_context(
@@ -117,7 +120,7 @@ class AgentEngine:
             # Add tool results to messages
             for res in results:
                 result_content = (
-                    json.dumps(res.result)
+                    json.dumps(res.result, default=str)
                     if res.result is not None
                     else f"Error: {res.error}"
                 )
@@ -168,8 +171,21 @@ class AgentEngine:
         self,
         user_message: str,
         conversation_id: str,
+        enable_tools: bool = True,
     ) -> AsyncIterator[str]:
-        """Stream chat response token by token (no tool use in streaming mode)."""
+        """Stream chat response token by token, running tools first when enabled."""
+        if enable_tools:
+            chat_response = await self.chat(
+                user_message=user_message,
+                conversation_id=conversation_id,
+                enable_tools=True,
+                stream=False,
+            )
+            words = chat_response.response.split(" ")
+            for i, word in enumerate(words):
+                yield word if i == len(words) - 1 else word + " "
+            return
+
         await self._memory.add_user_message(conversation_id, user_message)
 
         count = await self._memory.get_message_count(conversation_id)
@@ -180,10 +196,14 @@ class AgentEngine:
         history = self._memory.get_context(conversation_id)
         messages = [system_msg] + history
 
-        full_response = ""
-        async for token in self._llm.stream_chat(messages=messages):
-            full_response += token
-            yield token
-
-        # Persist after streaming completes
-        await self._memory.add_assistant_message(conversation_id, full_response)
+        chunks: List[str] = []
+        completed = False
+        try:
+            async for token in self._llm.stream_chat(messages=messages):
+                chunks.append(token)
+                yield token
+            completed = True
+        finally:
+            full_response = "".join(chunks)
+            if completed and full_response:
+                await self._memory.add_assistant_message(conversation_id, full_response)

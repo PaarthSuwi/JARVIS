@@ -63,6 +63,8 @@ class OpenAIProvider(BaseLLMProvider):
                 params["tool_choice"] = "auto"
 
             resp = await self._client.chat.completions.create(**params)
+            if not resp.choices:
+                raise LLMError("LLM API returned empty choices.")
             choice = resp.choices[0]
             msg = choice.message
 

@@ -179,13 +179,60 @@ async def test_tool_executor_handles_valid_bad_json_and_missing():
                 "type": "function",
                 "function": {"name": "missing_tool", "arguments": "{}"},
             },
+            {
+                "id": "tc3",
+                "type": "function",
+                "function": {"name": "get_time", "arguments": "[1, 2]"},
+            },
+            {
+                "id": "tc4",
+                "type": "function",
+                "function": {"name": "get_time", "arguments": '{"self": "x"}'},
+            },
+            {
+                "id": "tc5",
+                "type": "function",
+                "function": {"name": "get_time", "arguments": "{}"},
+            },
         ]
     )
-    assert len(results) == 2
-    assert results[0].error is None
-    assert "datetime" in results[0].result
-    assert results[1].error is not None
-    assert "not found" in results[1].error.lower()
+    assert len(results) == 5
+    assert results[0].error is not None and "invalid json" in results[0].error.lower()
+    assert results[1].error is not None and "not found" in results[1].error.lower()
+    assert results[2].error is not None and "object" in results[2].error.lower()
+    assert results[3].error is not None and "self" in results[3].error.lower()
+    assert results[4].error is None
+    assert "datetime" in results[4].result
+
+
+@pytest.mark.asyncio
+async def test_openai_provider_empty_choices_and_stm_preserves_tool_context(monkeypatch, temp_db):
+    from types import SimpleNamespace
+    from app.core.exceptions import LLMError
+    from app.llm.openai_provider import OpenAIProvider
+    from app.memory.database import init_db_sync
+    from app.memory.service import MemoryService
+
+    provider = OpenAIProvider(api_key="dummy", model="gpt-4o-mini", base_url="https://api.openai.com/v1")
+    empty_resp = SimpleNamespace(choices=[], model="gpt-4o-mini", usage=None)
+    with patch.object(
+        provider._client.chat.completions,
+        "create",
+        new=AsyncMock(return_value=empty_resp),
+    ):
+        with pytest.raises(LLMError):
+            await provider.chat([{"role": "user", "content": "hi"}])
+
+    init_db_sync()
+    mem = MemoryService()
+    cid = await mem.start_conversation()
+    await mem.add_user_message(cid, "check time")
+    mem.add_assistant_tool_call_to_context(
+        cid, "", [{"id": "t1", "type": "function", "function": {"name": "get_time", "arguments": "{}"}}]
+    )
+    assert await mem.ensure_conversation(cid) == cid
+    ctx = mem.get_context(cid)
+    assert any(m.get("tool_calls") for m in ctx)
 
 
 # ── AgentEngine & ChatService Tests ───────────────────────────

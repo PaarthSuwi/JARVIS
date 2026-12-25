@@ -17,6 +17,27 @@ const ChatInterface = ({
   const [isListening, setIsListening] = useState(false);
   const scrollRef = useRef(null);
   const skipNextLoadRef = useRef(null);
+  const conversationIdRef = useRef(conversationId);
+  const isTypingRef = useRef(isTyping);
+  const voiceEnabledRef = useRef(voiceEnabled);
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
+
+  useEffect(() => {
+    isTypingRef.current = isTyping;
+  }, [isTyping]);
+
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    return () => {
+      FrontendVoiceService.stopContinuous();
+    };
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -38,10 +59,21 @@ const ChatInterface = ({
     ChatService.getConversation(conversationId)
       .then((data) => {
         if (cancelled) return;
-        const loaded = (data.messages || []).map((m) => ({
-          role: m.role,
-          content: m.content,
-        }));
+        const loaded = (data.messages || []).map((m) => {
+          let meta = m.metadata;
+          if (typeof meta === 'string') {
+            try {
+              meta = JSON.parse(meta);
+            } catch {
+              meta = {};
+            }
+          }
+          return {
+            role: m.role,
+            content: m.content,
+            tools_used: Array.isArray(meta?.tools_used) ? meta.tools_used : [],
+          };
+        });
         setMessages(loaded);
       })
       .catch(() => {
@@ -57,18 +89,21 @@ const ChatInterface = ({
 
   const handleSend = async (val) => {
     const userMsg = val?.trim() || input.trim();
-    if (!userMsg || isTyping) return;
+    if (!userMsg || isTypingRef.current) return;
 
+    const activeConvId = conversationIdRef.current;
     setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMsg }]);
+    isTypingRef.current = true;
     setIsTyping(true);
     onStateChange('thinking');
 
     try {
-      const response = await ChatService.sendMessage(userMsg, conversationId);
+      const response = await ChatService.sendMessage(userMsg, activeConvId);
       const assistantMsg = response.response;
 
-      if (response.conversation_id && response.conversation_id !== conversationId) {
+      if (response.conversation_id && response.conversation_id !== activeConvId) {
+        conversationIdRef.current = response.conversation_id;
         skipNextLoadRef.current = response.conversation_id;
         onConversationCreated?.(response.conversation_id);
       }
@@ -82,7 +117,7 @@ const ChatInterface = ({
         },
       ]);
 
-      if (voiceEnabled) {
+      if (voiceEnabledRef.current) {
         onStateChange('speaking');
         await FrontendVoiceService.speak(assistantMsg);
       }
@@ -94,6 +129,7 @@ const ChatInterface = ({
       ]);
       onStateChange('idle');
     } finally {
+      isTypingRef.current = false;
       setIsTyping(false);
     }
   };

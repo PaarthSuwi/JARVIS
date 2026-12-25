@@ -170,10 +170,30 @@ def test_chat_and_stream_offline_mode(monkeypatch, client):
 
     stream_resp = client.post(
         "/chat/stream",
-        json={"message": "Hello JARVIS", "conversation_id": data["conversation_id"]},
+        json={"message": "What time is it?", "conversation_id": data["conversation_id"], "enable_tools": True},
     )
     assert stream_resp.status_code == 200
+    assert stream_resp.headers.get("X-Conversation-Id") == data["conversation_id"]
+    assert '"type": "meta"' in stream_resp.text
     assert "data: [DONE]" in stream_resp.text
+
+    # /chat with stream=True should also return SSE stream
+    chat_stream_resp = client.post(
+        "/chat",
+        json={"message": "Hello JARVIS", "stream": True, "enable_tools": False},
+    )
+    assert chat_stream_resp.status_code == 200
+    assert "text/event-stream" in chat_stream_resp.headers.get("content-type", "")
+    assert "X-Conversation-Id" in chat_stream_resp.headers
+    assert "data: [DONE]" in chat_stream_resp.text
+
+    # Bounds and 404 checks
+    assert client.get("/memory/conversations?limit=-1").status_code == 422
+    assert client.delete("/memory/conversations/nonexistent-id").status_code == 404
+
+    # ASGI module-level `app` export works for `uvicorn app.api.app:app`
+    from app.api.app import app as asgi_app
+    assert asgi_app is not None
 
     get_settings.cache_clear()
     get_llm_provider.cache_clear()

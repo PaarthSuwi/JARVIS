@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, TYPE_CHECKING
 
+from app.core.exceptions import ToolError, ToolSecurityError
 from app.core.logging import get_logger
 from app.tools.base import BaseTool
 
@@ -68,8 +69,13 @@ class GenerateScriptTool(BaseTool):
             from app.tools.base import resolve_workspace_path
 
             target = resolve_workspace_path(output_path)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(script, encoding="utf-8")
+            if target.exists() and target.is_dir():
+                raise ToolSecurityError(f"Path '{output_path}' is a directory.")
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(script, encoding="utf-8")
+            except OSError as exc:
+                raise ToolError(f"Failed to save generated script '{output_path}': {exc}") from exc
             result["saved"] = True
             result["output_path"] = output_path
 

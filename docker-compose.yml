@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   backend:
     build:
@@ -8,8 +6,11 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
-    env_file:
-      - .env
+    environment:
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-offline}
+      API_KEY: ${API_KEY:-}
+      BASE_URL: ${BASE_URL:-https://api.openai.com/v1}
+      MODEL_NAME: ${MODEL_NAME:-gpt-4o-mini}
     ports:
       - "8000:8000"
     restart: always

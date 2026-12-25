@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from app.core.exceptions import ToolSecurityError
+from app.core.exceptions import ToolError, ToolSecurityError
 from app.tools.base import BaseTool, resolve_workspace_path
 
 
@@ -42,12 +42,15 @@ class WriteFileTool(BaseTool):
         target = resolve_workspace_path(path)
         if target.exists() and target.is_dir():
             raise ToolSecurityError(f"Path '{path}' is a directory.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if append:
-            with target.open("a", encoding="utf-8") as f:
-                f.write(content)
-        else:
-            target.write_text(content, encoding="utf-8")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if append:
+                with target.open("a", encoding="utf-8") as f:
+                    f.write(content)
+            else:
+                target.write_text(content, encoding="utf-8")
+        except OSError as exc:
+            raise ToolError(f"Failed to write file '{path}': {exc}") from exc
         return {
             "path": path,
             "bytes_written": len(content.encode("utf-8")),

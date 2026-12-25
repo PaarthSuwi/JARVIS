@@ -93,13 +93,14 @@ class LongTermMemory:
         finally:
             await db.close()
 
-    async def delete_conversation(self, conversation_id: str) -> None:
+    async def delete_conversation(self, conversation_id: str) -> bool:
         db = await get_db()
         try:
-            await db.execute(
+            cursor = await db.execute(
                 "DELETE FROM conversations WHERE id = ?", (conversation_id,)
             )
             await db.commit()
+            return (cursor.rowcount or 0) > 0
         finally:
             await db.close()
 
@@ -194,7 +195,10 @@ class LongTermMemory:
             await db.close()
         if not row:
             return default
-        return json.loads(row["value"])
+        try:
+            return json.loads(row["value"])
+        except json.JSONDecodeError:
+            return row["value"]
 
     async def get_all_preferences(self) -> Dict[str, Any]:
         db = await get_db()
@@ -203,4 +207,10 @@ class LongTermMemory:
                 rows = await cursor.fetchall()
         finally:
             await db.close()
-        return {r["key"]: json.loads(r["value"]) for r in rows}
+        result: Dict[str, Any] = {}
+        for r in rows:
+            try:
+                result[r["key"]] = json.loads(r["value"])
+            except json.JSONDecodeError:
+                result[r["key"]] = r["value"]
+        return result

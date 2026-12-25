@@ -33,13 +33,18 @@ class ReadFileTool(BaseTool):
     async def execute(
         self, path: str, encoding: str = "utf-8", **kwargs: Any
     ) -> Dict[str, Any]:
+        if not path or not path.strip():
+            return {"error": "File path cannot be empty.", "content": None}
         target = resolve_workspace_path(path)
         if not target.exists():
             return {"error": f"File '{path}' not found.", "content": None}
         if not target.is_file():
             return {"error": f"'{path}' is not a file.", "content": None}
 
-        size = target.stat().st_size
+        try:
+            size = target.stat().st_size
+        except OSError as exc:
+            return {"error": f"Cannot stat file '{path}': {exc}", "content": None}
         if size > MAX_FILE_SIZE:
             return {
                 "error": f"File too large ({size} bytes). Max: {MAX_FILE_SIZE}.",
@@ -54,8 +59,15 @@ class ReadFileTool(BaseTool):
                 "size": size,
                 "encoding": encoding,
             }
+        except LookupError:
+            return {
+                "error": f"Unknown text encoding: '{encoding}'.",
+                "content": None,
+            }
         except UnicodeDecodeError:
             return {
                 "error": "Cannot decode file as text (binary file?).",
                 "content": None,
             }
+        except OSError as exc:
+            return {"error": f"Failed to read file '{path}': {exc}", "content": None}
